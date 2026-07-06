@@ -1,4 +1,4 @@
-use ratatui_textarea::{CursorMove, TextArea};
+use ratatui_textarea::{CursorMove, TextAreaState};
 
 const BOTTOM_RIGHT: CursorMove = CursorMove::Jump(u16::MAX, u16::MAX);
 
@@ -6,7 +6,7 @@ const BOTTOM_RIGHT: CursorMove = CursorMove::Jump(u16::MAX, u16::MAX);
 fn empty_textarea() {
     use CursorMove::*;
 
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     for m in [
         Forward,
         Back,
@@ -59,7 +59,7 @@ fn forward() {
             ],
         ),
     ] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
 
         for pos in positions {
             t.move_cursor(CursorMove::Forward);
@@ -98,7 +98,7 @@ fn back() {
             ],
         ),
     ] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         t.move_cursor(BOTTOM_RIGHT);
 
         for pos in positions {
@@ -112,7 +112,7 @@ fn back() {
 fn up() {
     for text in [["abc", "def", "ghi"], ["あいう", "🐶🐱🐰", "👪🤟🏿👩🏻‍❤️‍💋‍👨🏾"]]
     {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
 
         for col in 0..=3 {
             let mut row = 2;
@@ -132,7 +132,7 @@ fn up() {
 #[test]
 fn up_trim() {
     for text in [["", "a", "bcd", "efgh"], ["", "👪", "🐶!🐱", "あ?い!"]] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         t.move_cursor(CursorMove::Jump(3, 3));
 
         for expected in [(2, 3), (1, 1), (0, 0)] {
@@ -146,7 +146,7 @@ fn up_trim() {
 fn down() {
     for text in [["abc", "def", "ghi"], ["あいう", "🐶🐱🐰", "👪🤟🏿👩🏻‍❤️‍💋‍👨🏾"]]
     {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
 
         for col in 0..=3 {
             let mut row = 0;
@@ -166,7 +166,7 @@ fn down() {
 #[test]
 fn down_trim() {
     for text in [["abcd", "efg", "h", ""], ["あ?い!", "🐶!🐱", "👪", ""]] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         t.move_cursor(CursorMove::Jump(0, 3));
 
         for expected in [(1, 3), (2, 1), (3, 0)] {
@@ -179,7 +179,7 @@ fn down_trim() {
 #[test]
 fn head() {
     for text in [["efg", "h", ""], ["あいう", "👪", ""]] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         for row in 0..t.lines().len() {
             let len = t.lines()[row].len();
             for col in [0, len / 2, len] {
@@ -194,7 +194,7 @@ fn head() {
 #[test]
 fn end() {
     for text in [["efg", "h", ""], ["あいう", "👪", ""]] {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         for row in 0..t.lines().len() {
             let len = match row {
                 0 => 3,
@@ -215,7 +215,7 @@ fn end() {
 fn top() {
     for text in [["abc", "def", "ghi"], ["あいう", "🐶🐱🐰", "👪🤟🏿👩🏻‍❤️‍💋‍👨🏾"]]
     {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         for row in 0..=2 {
             for col in 0..=3 {
                 t.move_cursor(CursorMove::Jump(row, col));
@@ -234,7 +234,7 @@ fn top_trim() {
         &["a", "bcd", "ef"][..],
         &["", "犬"][..],
     ] {
-        let mut t: TextArea = lines.iter().cloned().collect();
+        let mut t = TextAreaState::new(&lines.join("\n"));
         t.move_cursor(CursorMove::Jump(u16::MAX, u16::MAX));
         t.move_cursor(CursorMove::Top);
         let col = t.lines()[0].chars().count();
@@ -246,7 +246,7 @@ fn top_trim() {
 fn bottom() {
     for text in [["abc", "def", "ghi"], ["あいう", "🐶🐱🐰", "👪🤟🏿👩🏻‍❤️‍💋‍👨🏾"]]
     {
-        let mut t = TextArea::from(text);
+        let mut t = TextAreaState::new(&text.join("\n"));
         for row in 0..=2 {
             for col in 0..=3 {
                 t.move_cursor(CursorMove::Jump(row, col));
@@ -265,7 +265,7 @@ fn bottom_trim() {
         &["ef", "bcd", "a"][..],
         &["犬", ""][..],
     ] {
-        let mut t: TextArea = lines.iter().cloned().collect();
+        let mut t = TextAreaState::new(&lines.join("\n"));
         t.move_cursor(CursorMove::Jump(0, u16::MAX));
         t.move_cursor(CursorMove::Bottom);
         let col = t.lines().last().unwrap().chars().count();
@@ -319,7 +319,7 @@ fn word_end() {
             &[(0, 3), (1, 0), (1, 3)][..],
         ),
     ] {
-        let mut t: TextArea = lines.iter().cloned().collect();
+        let mut t = TextAreaState::new(&lines.join("\n"));
         for pos in positions {
             t.move_cursor(CursorMove::WordEnd);
             assert_eq!(t.cursor(), *pos, "{:?}", t.lines());

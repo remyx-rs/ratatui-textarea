@@ -1,5 +1,5 @@
 use crate::cursor::{DataCursor, ScreenCursor};
-use crate::textarea::TextArea;
+use crate::state::TextAreaState;
 use crate::util::num_digits;
 use crate::wrap::{WrapMode, WrappedLine, effective_wrap_width, wrapped_rows};
 use unicode_width::UnicodeWidthChar;
@@ -65,7 +65,7 @@ fn char_offset_for_screen_col(text: &str, screen_col: usize, tab_len: u8) -> usi
     chars
 }
 
-impl TextArea<'_> {
+impl TextAreaState {
     fn fallback_rows(&self) -> Vec<WrappedLine> {
         self.lines
             .iter()
@@ -220,8 +220,8 @@ mod tests {
     use super::*;
     use ratatui_core::layout::Rect;
 
-    fn make_textarea(lines: &[&str], wrap_mode: WrapMode, width: u16) -> TextArea<'static> {
-        let mut textarea = TextArea::from(lines.iter().copied());
+    fn make_textarea(lines: &[&str], wrap_mode: WrapMode, width: u16) -> TextAreaState {
+        let mut textarea = TextAreaState::new(&lines.join("\n"));
         textarea.set_wrap_mode(wrap_mode);
         textarea.area.set(Rect {
             x: 0,
@@ -233,7 +233,7 @@ mod tests {
         textarea
     }
 
-    fn assert_round_trips(textarea: &TextArea<'_>) {
+    fn assert_round_trips(textarea: &TextAreaState) {
         for (row, line) in textarea.lines.iter().enumerate() {
             for col in 0..=line.chars().count() {
                 let dc = DataCursor(row, col);

@@ -1,15 +1,11 @@
 #![cfg(feature = "search")]
 
-use ratatui_textarea::{CursorMove, TextArea};
+use ratatui_textarea::{CursorMove, TextAreaState};
 
 #[test]
 fn search_lines_forward() {
     #[rustfmt::skip]
-    let mut textarea = TextArea::from([
-        "fooo foo",
-        "foo fo foo fooo",
-        "foooo",
-    ]);
+    let mut textarea = TextAreaState::new("fooo foo\nfoo fo foo fooo\nfoooo");
 
     // Move to 'f' on 'fo' at line 2
     textarea.move_cursor(CursorMove::Jump(1, 4));
@@ -27,12 +23,7 @@ fn search_lines_forward() {
 
 #[test]
 fn search_lines_backward() {
-    #[rustfmt::skip]
-    let mut textarea = TextArea::from([
-        "fooo foo",
-        "foo fo foo fooo",
-        "foooo",
-    ]);
+    let mut textarea = TextAreaState::new("fooo foo\nfoo fo foo fooo\nfoooo");
 
     // Move to 'f' on 'fo' at line 2
     textarea.move_cursor(CursorMove::Jump(1, 4));
@@ -50,7 +41,7 @@ fn search_lines_backward() {
 
 #[test]
 fn search_forward_within_line() {
-    let mut textarea = TextArea::from(["foo fo foo fooo"]);
+    let mut textarea = TextAreaState::new("foo fo foo fooo");
 
     // Move to 'f' on 'fo'
     textarea.move_cursor(CursorMove::Jump(0, 4));
@@ -68,7 +59,7 @@ fn search_forward_within_line() {
 
 #[test]
 fn search_backward_within_line() {
-    let mut textarea = TextArea::from(["foo fo foo fooo"]);
+    let mut textarea = TextAreaState::new("foo fo foo fooo");
 
     // Move to 'f' on 'fo'
     textarea.move_cursor(CursorMove::Jump(0, 4));
@@ -86,7 +77,7 @@ fn search_backward_within_line() {
 
 #[test]
 fn search_not_found() {
-    let mut textarea = TextArea::from(["fo fo fo fo"]);
+    let mut textarea = TextAreaState::new("fo fo fo fo");
     textarea.set_search_pattern("foo+").unwrap();
 
     assert!(!textarea.search_forward(false));
@@ -95,7 +86,7 @@ fn search_not_found() {
 
 #[test]
 fn accept_cursor_position() {
-    let mut textarea = TextArea::from(["foooo fooooooo"]);
+    let mut textarea = TextAreaState::new("foooo fooooooo");
     textarea.set_search_pattern("foo+").unwrap();
 
     let cursor = textarea.cursor();
@@ -107,7 +98,7 @@ fn accept_cursor_position() {
 
 #[test]
 fn set_search_pattern() {
-    let mut textarea = TextArea::from(["foo"]);
+    let mut textarea = TextAreaState::new("foo");
 
     assert!(textarea.search_pattern().is_none());
     assert!(!textarea.search_forward(true));

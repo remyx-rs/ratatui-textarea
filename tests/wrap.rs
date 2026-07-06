@@ -1,10 +1,10 @@
 use ratatui_core::buffer::Buffer;
 use ratatui_core::layout::Rect;
 use ratatui_core::style::{Color, Style};
-use ratatui_core::widgets::Widget as _;
-use ratatui_textarea::{CursorMove, TextArea, WrapMode};
+use ratatui_core::widgets::StatefulWidget;
+use ratatui_textarea::{CursorMove, TextArea, TextAreaState, WrapMode};
 
-fn render_lines(textarea: &TextArea<'_>, width: u16, height: u16) -> Vec<String> {
+fn render_lines(state: &mut TextAreaState, width: u16, height: u16) -> Vec<String> {
     let area = Rect {
         x: 0,
         y: 0,
@@ -12,7 +12,9 @@ fn render_lines(textarea: &TextArea<'_>, width: u16, height: u16) -> Vec<String>
         height,
     };
     let mut buf = Buffer::empty(area);
-    textarea.render(area, &mut buf);
+    let content = state.content();
+    let widget = TextArea::new(content.as_str(), |_| ());
+    (&widget).render(area, &mut buf, state);
 
     (0..height)
         .map(|y| {
@@ -25,7 +27,7 @@ fn render_lines(textarea: &TextArea<'_>, width: u16, height: u16) -> Vec<String>
         .collect()
 }
 
-fn render_buffer(textarea: &TextArea<'_>, width: u16, height: u16) -> Buffer {
+fn render_buffer(state: &mut TextAreaState, width: u16, height: u16) -> Buffer {
     let area = Rect {
         x: 0,
         y: 0,
@@ -33,45 +35,47 @@ fn render_buffer(textarea: &TextArea<'_>, width: u16, height: u16) -> Buffer {
         height,
     };
     let mut buf = Buffer::empty(area);
-    textarea.render(area, &mut buf);
+    let content = state.content();
+    let widget = TextArea::new(content.as_str(), |_| ());
+    (&widget).render(area, &mut buf, state);
     buf
 }
 
 #[test]
 fn wrap_mode_default_is_none() {
-    let textarea = TextArea::default();
+    let textarea = TextAreaState::new("");
     assert_eq!(textarea.wrap_mode(), WrapMode::None);
 }
 
 #[test]
 fn none_mode_keeps_horizontal_behavior() {
-    let textarea = TextArea::from(["abcdef"]);
-    let lines = render_lines(&textarea, 5, 2);
+    let mut textarea = TextAreaState::new("abcdef");
+    let lines = render_lines(&mut textarea, 5, 2);
     assert_eq!(lines, vec!["abcde".to_string(), "     ".to_string()]);
 }
 
 #[test]
 fn word_or_glyph_mode_soft_wraps() {
-    let mut textarea = TextArea::from(["abcdef"]);
+    let mut textarea = TextAreaState::new("abcdef");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    let lines = render_lines(&textarea, 5, 2);
+    let lines = render_lines(&mut textarea, 5, 2);
     assert_eq!(lines, vec!["abcde".to_string(), "f    ".to_string()]);
 }
 
 #[test]
 fn word_mode_does_not_split_long_word() {
-    let mut textarea = TextArea::from(["abcdefgh"]);
+    let mut textarea = TextAreaState::new("abcdefgh");
     textarea.set_wrap_mode(WrapMode::Word);
-    let lines = render_lines(&textarea, 5, 2);
+    let lines = render_lines(&mut textarea, 5, 2);
     assert_eq!(lines, vec!["abcde".to_string(), "     ".to_string()]);
 }
 
 #[test]
 fn word_mode_wraps_with_newlines() {
-    let mut textarea = TextArea::from(["hello world", "again here"]);
+    let mut textarea = TextAreaState::new("hello world\nagain here");
     textarea.set_wrap_mode(WrapMode::Word);
 
-    let lines = render_lines(&textarea, 6, 4);
+    let lines = render_lines(&mut textarea, 6, 4);
     assert_eq!(
         lines,
         vec![
@@ -85,8 +89,8 @@ fn word_mode_wraps_with_newlines() {
 
 #[test]
 fn none_mode_long_multiline_text_stays_unwrapped() {
-    let textarea = TextArea::from(["first very long line", "second very long line"]);
-    let lines = render_lines(&textarea, 8, 4);
+    let mut textarea = TextAreaState::new("first very long line\nsecond very long line");
+    let lines = render_lines(&mut textarea, 8, 4);
     assert_eq!(
         lines,
         vec![
@@ -100,9 +104,9 @@ fn none_mode_long_multiline_text_stays_unwrapped() {
 
 #[test]
 fn word_mode_long_paragraph_wraps_by_words() {
-    let mut textarea = TextArea::from(["lorem ipsum dolor sit amet consectetur adipiscing elit"]);
+    let mut textarea = TextAreaState::new("lorem ipsum dolor sit amet consectetur adipiscing elit");
     textarea.set_wrap_mode(WrapMode::Word);
-    let lines = render_lines(&textarea, 12, 6);
+    let lines = render_lines(&mut textarea, 12, 6);
     assert_eq!(
         lines,
         vec![
@@ -118,9 +122,9 @@ fn word_mode_long_paragraph_wraps_by_words() {
 
 #[test]
 fn glyph_mode_splits_long_token() {
-    let mut textarea = TextArea::from(["0123456789abcdefghijklmnopqrstuvwxyz"]);
+    let mut textarea = TextAreaState::new("0123456789abcdefghijklmnopqrstuvwxyz");
     textarea.set_wrap_mode(WrapMode::Glyph);
-    let lines = render_lines(&textarea, 10, 4);
+    let lines = render_lines(&mut textarea, 10, 4);
     assert_eq!(
         lines,
         vec![
@@ -136,9 +140,9 @@ fn glyph_mode_splits_long_token() {
 fn word_and_word_or_glyph_differ_for_long_words() {
     let text = "alpha supercalifragilisticexpialidocious omega";
 
-    let mut word = TextArea::from([text]);
+    let mut word = TextAreaState::new(text);
     word.set_wrap_mode(WrapMode::Word);
-    let word_lines = render_lines(&word, 10, 4);
+    let word_lines = render_lines(&mut word, 10, 4);
     assert_eq!(
         word_lines,
         vec![
@@ -149,9 +153,9 @@ fn word_and_word_or_glyph_differ_for_long_words() {
         ]
     );
 
-    let mut word_or_glyph = TextArea::from([text]);
+    let mut word_or_glyph = TextAreaState::new(text);
     word_or_glyph.set_wrap_mode(WrapMode::WordOrGlyph);
-    let word_or_glyph_lines = render_lines(&word_or_glyph, 10, 6);
+    let word_or_glyph_lines = render_lines(&mut word_or_glyph, 10, 6);
     assert_eq!(
         word_or_glyph_lines,
         vec![
@@ -167,11 +171,11 @@ fn word_and_word_or_glyph_differ_for_long_words() {
 
 #[test]
 fn wrapped_mode_line_numbers_on_continuation_rows() {
-    let mut textarea = TextArea::from(["abcdefghijk", "xy"]);
+    let mut textarea = TextAreaState::new("abcdefghijk\nxy");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
     textarea.set_line_number_style(Style::default());
 
-    let lines = render_lines(&textarea, 8, 4);
+    let lines = render_lines(&mut textarea, 8, 4);
     assert_eq!(
         lines,
         vec![
@@ -185,10 +189,10 @@ fn wrapped_mode_line_numbers_on_continuation_rows() {
 
 #[test]
 fn wrapped_mode_handles_tiny_width() {
-    let mut textarea = TextArea::from(["abcd"]);
+    let mut textarea = TextAreaState::new("abcd");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
 
-    let lines = render_lines(&textarea, 1, 4);
+    let lines = render_lines(&mut textarea, 1, 4);
     assert_eq!(
         lines,
         vec![
@@ -202,10 +206,10 @@ fn wrapped_mode_handles_tiny_width() {
 
 #[test]
 fn wrapped_mode_preserves_empty_logical_lines() {
-    let mut textarea = TextArea::from(["ab", "", "cd"]);
+    let mut textarea = TextAreaState::new("ab\n\ncd");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
 
-    let lines = render_lines(&textarea, 2, 3);
+    let lines = render_lines(&mut textarea, 2, 3);
     assert_eq!(
         lines,
         vec!["ab".to_string(), "  ".to_string(), "cd".to_string()]
@@ -214,45 +218,45 @@ fn wrapped_mode_preserves_empty_logical_lines() {
 
 #[test]
 fn glyph_mode_combining_grapheme_renders_in_two_rows() {
-    let mut textarea = TextArea::from(["e\u{301}x"]);
+    let mut textarea = TextAreaState::new("e\u{301}x");
     textarea.set_wrap_mode(WrapMode::Glyph);
 
-    let lines = render_lines(&textarea, 1, 2);
+    let lines = render_lines(&mut textarea, 1, 2);
     assert_eq!(lines, vec!["e".to_string(), "x".to_string()]);
 }
 
 #[test]
 fn wrapped_mode_scrolls_to_cursor_visual_row() {
-    let mut textarea = TextArea::from(["abcdefghijklmnopqrstuvwxyz"]);
+    let mut textarea = TextAreaState::new("abcdefghijklmnopqrstuvwxyz");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
     textarea.move_cursor(CursorMove::End);
 
-    let lines = render_lines(&textarea, 5, 2);
+    let lines = render_lines(&mut textarea, 5, 2);
     assert_eq!(lines, vec!["uvwxy".to_string(), "z    ".to_string()]);
 }
 
 #[test]
 fn wrapped_mode_with_tab_does_not_hide_following_text() {
-    let mut textarea = TextArea::from(["\tX"]);
+    let mut textarea = TextAreaState::new("\tX");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    let lines = render_lines(&textarea, 2, 2);
+    let lines = render_lines(&mut textarea, 2, 2);
     assert_eq!(lines, vec!["  ".to_string(), "X ".to_string()]);
 }
 
 #[test]
 fn cursor_line_style_applies_to_wrapped_continuation_rows() {
-    let mut textarea = TextArea::from(["abcdefghij"]);
+    let mut textarea = TextAreaState::new("abcdefghij");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
     let style = Style::default().bg(Color::Red);
     textarea.set_cursor_line_style(style);
 
-    let buf = render_buffer(&textarea, 5, 2);
+    let buf = render_buffer(&mut textarea, 5, 2);
     assert_eq!(buf[(1, 1)].style().bg, style.bg);
 }
 
 #[test]
 fn selection_does_not_extend_with_synthetic_space_on_wrap_boundary() {
-    let mut textarea = TextArea::from(["hello world again"]);
+    let mut textarea = TextAreaState::new("hello world again");
     textarea.set_wrap_mode(WrapMode::Word);
     textarea.set_cursor_line_style(Style::default());
     let select_style = Style::default().bg(Color::Blue);
@@ -260,12 +264,12 @@ fn selection_does_not_extend_with_synthetic_space_on_wrap_boundary() {
     textarea.start_selection();
     textarea.move_cursor(CursorMove::End);
 
-    let buf = render_buffer(&textarea, 10, 3);
+    let buf = render_buffer(&mut textarea, 10, 3);
     assert_eq!(buf[(5, 0)].style().bg, select_style.bg);
     assert_ne!(buf[(6, 0)].style().bg, select_style.bg);
 }
 
-fn render(textarea: &TextArea<'_>, width: u16, height: u16) {
+fn render(textarea: &mut TextAreaState, width: u16, height: u16) {
     let area = Rect {
         x: 0,
         y: 0,
@@ -273,14 +277,16 @@ fn render(textarea: &TextArea<'_>, width: u16, height: u16) {
         height,
     };
     let mut buf = Buffer::empty(area);
-    textarea.render(area, &mut buf);
+    let content = textarea.content();
+    let widget = TextArea::new(content.as_str(), |_| ());
+    (&widget).render(area, &mut buf, textarea);
 }
 
 #[test]
 fn wrapped_cursor_down_moves_within_same_logical_line() {
-    let mut textarea = TextArea::from(["abcdefghij"]);
+    let mut textarea = TextAreaState::new("abcdefghij");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     assert_eq!(textarea.cursor(), (0, 0));
     textarea.move_cursor(CursorMove::Down);
@@ -291,9 +297,9 @@ fn wrapped_cursor_down_moves_within_same_logical_line() {
 
 #[test]
 fn wrapped_cursor_up_moves_within_same_logical_line() {
-    let mut textarea = TextArea::from(["abcdefghij"]);
+    let mut textarea = TextAreaState::new("abcdefghij");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     textarea.move_cursor(CursorMove::End);
     assert_eq!(textarea.cursor(), (0, 10));
@@ -305,9 +311,9 @@ fn wrapped_cursor_up_moves_within_same_logical_line() {
 
 #[test]
 fn wrapped_cursor_down_crosses_logical_line_boundary() {
-    let mut textarea = TextArea::from(["abcdefghij", "xy"]);
+    let mut textarea = TextAreaState::new("abcdefghij\nxy");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     assert_eq!(textarea.cursor(), (0, 0));
     textarea.move_cursor(CursorMove::Down);
@@ -320,9 +326,9 @@ fn wrapped_cursor_down_crosses_logical_line_boundary() {
 
 #[test]
 fn wrapped_cursor_up_crosses_logical_line_boundary() {
-    let mut textarea = TextArea::from(["abcdefghij", "xy"]);
+    let mut textarea = TextAreaState::new("abcdefghij\nxy");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     textarea.move_cursor(CursorMove::Jump(1, 0));
     assert_eq!(textarea.cursor(), (1, 0));
@@ -336,9 +342,9 @@ fn wrapped_cursor_up_crosses_logical_line_boundary() {
 
 #[test]
 fn wrapped_cursor_column_preserved_across_visual_lines() {
-    let mut textarea = TextArea::from(["abcdefghij"]);
+    let mut textarea = TextAreaState::new("abcdefghij");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     textarea.move_cursor(CursorMove::Jump(0, 2));
     assert_eq!(textarea.cursor(), (0, 2));
@@ -348,9 +354,9 @@ fn wrapped_cursor_column_preserved_across_visual_lines() {
 
 #[test]
 fn wrapped_cursor_column_clamped_to_shorter_visual_line() {
-    let mut textarea = TextArea::from(["abcdefgh", "xy"]);
+    let mut textarea = TextAreaState::new("abcdefgh\nxy");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     textarea.move_cursor(CursorMove::Jump(0, 4));
     assert_eq!(textarea.cursor(), (0, 4));
@@ -360,9 +366,9 @@ fn wrapped_cursor_column_clamped_to_shorter_visual_line() {
 
 #[test]
 fn wrapped_cursor_down_preserves_visual_column_for_mixed_width_same_logical_line() {
-    let mut textarea = TextArea::from(["a中bcde"]);
+    let mut textarea = TextAreaState::new("a中bcde");
     textarea.set_wrap_mode(WrapMode::Glyph);
-    render(&textarea, 4, 4);
+    render(&mut textarea, 4, 4);
 
     // After `a中`, the data column is 2 but the visual column is 3.
     textarea.move_cursor(CursorMove::Jump(0, 2));
@@ -373,9 +379,9 @@ fn wrapped_cursor_down_preserves_visual_column_for_mixed_width_same_logical_line
 
 #[test]
 fn wrapped_cursor_up_preserves_visual_column_for_mixed_width_same_logical_line() {
-    let mut textarea = TextArea::from(["a中bcde"]);
+    let mut textarea = TextAreaState::new("a中bcde");
     textarea.set_wrap_mode(WrapMode::Glyph);
-    render(&textarea, 4, 4);
+    render(&mut textarea, 4, 4);
 
     textarea.move_cursor(CursorMove::Jump(0, 6));
     assert_eq!(textarea.cursor(), (0, 6));
@@ -385,9 +391,9 @@ fn wrapped_cursor_up_preserves_visual_column_for_mixed_width_same_logical_line()
 
 #[test]
 fn wrapped_cursor_down_preserves_visual_column_when_crossing_into_mixed_width_line() {
-    let mut textarea = TextArea::from(["abcd", "a中bcde"]);
+    let mut textarea = TextAreaState::new("abcd\na中bcde");
     textarea.set_wrap_mode(WrapMode::Glyph);
-    render(&textarea, 4, 4);
+    render(&mut textarea, 4, 4);
 
     // Visual column 3 in ASCII should land at visual column 3 in the mixed-width row.
     textarea.move_cursor(CursorMove::Jump(0, 3));
@@ -398,9 +404,9 @@ fn wrapped_cursor_down_preserves_visual_column_when_crossing_into_mixed_width_li
 
 #[test]
 fn wrapped_cursor_up_preserves_visual_column_when_crossing_out_of_mixed_width_line() {
-    let mut textarea = TextArea::from(["abcd", "a中bcde"]);
+    let mut textarea = TextAreaState::new("abcd\na中bcde");
     textarea.set_wrap_mode(WrapMode::Glyph);
-    render(&textarea, 4, 4);
+    render(&mut textarea, 4, 4);
 
     textarea.move_cursor(CursorMove::Jump(1, 2));
     assert_eq!(textarea.cursor(), (1, 2));
@@ -410,9 +416,9 @@ fn wrapped_cursor_up_preserves_visual_column_when_crossing_out_of_mixed_width_li
 
 #[test]
 fn wrapped_cursor_down_up_with_word_wrap_mode() {
-    let mut textarea = TextArea::from(["hello world"]);
+    let mut textarea = TextAreaState::new("hello world");
     textarea.set_wrap_mode(WrapMode::Word);
-    render(&textarea, 6, 4);
+    render(&mut textarea, 6, 4);
 
     assert_eq!(textarea.cursor(), (0, 0));
     textarea.move_cursor(CursorMove::Down);
@@ -423,9 +429,9 @@ fn wrapped_cursor_down_up_with_word_wrap_mode() {
 
 #[test]
 fn wrapped_cursor_no_wrap_short_lines_behave_normally() {
-    let mut textarea = TextArea::from(["abc", "def", "ghi"]);
+    let mut textarea = TextAreaState::new("abc\ndef\nghi");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 10, 4);
+    render(&mut textarea, 10, 4);
 
     assert_eq!(textarea.cursor(), (0, 0));
     textarea.move_cursor(CursorMove::Down);
@@ -440,9 +446,9 @@ fn wrapped_cursor_no_wrap_short_lines_behave_normally() {
 
 #[test]
 fn wrapped_cursor_three_visual_lines_from_one_logical() {
-    let mut textarea = TextArea::from(["abcdefghijklmno"]);
+    let mut textarea = TextAreaState::new("abcdefghijklmno");
     textarea.set_wrap_mode(WrapMode::WordOrGlyph);
-    render(&textarea, 5, 4);
+    render(&mut textarea, 5, 4);
 
     assert_eq!(textarea.cursor(), (0, 0));
     textarea.move_cursor(CursorMove::Down);

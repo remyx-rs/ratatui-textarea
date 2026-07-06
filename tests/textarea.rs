@@ -1,4 +1,4 @@
-use ratatui_textarea::{CursorMove, TextArea};
+use ratatui_textarea::{CursorMove, TextAreaState};
 use std::cmp;
 use std::fmt::Debug;
 
@@ -6,7 +6,7 @@ fn assert_undo_redo<T: Debug>(
     before_pos: (usize, usize),
     before_buf: &[&str],
     after_buf: &[&str],
-    t: &mut TextArea<'_>,
+    t: &mut TextAreaState,
     context: T,
 ) {
     let after_pos = t.cursor();
@@ -20,7 +20,7 @@ fn assert_undo_redo<T: Debug>(
     assert_eq!(t.cursor(), after_pos, "pos after redo: {context:?}");
 }
 
-fn assert_no_undo_redo<T: Debug>(t: &mut TextArea<'_>, context: T) {
+fn assert_no_undo_redo<T: Debug>(t: &mut TextAreaState, context: T) {
     let pos = t.cursor();
     let buf: Vec<_> = t.lines().to_vec();
     assert!(!t.undo(), "undo modification: {context:?}");
@@ -46,7 +46,7 @@ fn test_insert_soft_tab() {
         ("あい", 1, "あ  い", 2),
     ] {
         let (input, col, expected, width) = test;
-        let mut t = TextArea::from([input.to_string()]);
+        let mut t = TextAreaState::new(input);
         t.move_cursor(CursorMove::Jump(0, col));
         assert!(t.insert_tab(), "{test:?}");
         assert_eq!(t.lines(), [expected], "{test:?}");
@@ -57,13 +57,13 @@ fn test_insert_soft_tab() {
 
 #[test]
 fn test_insert_hard_tab() {
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     t.set_hard_tab_indent(true);
     assert!(t.insert_tab());
     assert_eq!(t.cursor(), (0, 1));
     assert_undo_redo((0, 0), &[""], &["\t"], &mut t, "");
 
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     t.set_hard_tab_indent(true);
     t.set_tab_length(0);
     t.insert_tab();
@@ -84,7 +84,7 @@ fn test_insert_char() {
 
     for test in tests {
         let (col, ch, want) = test;
-        let mut t = TextArea::from(["ab"]);
+        let mut t = TextAreaState::new("ab");
         t.move_cursor(CursorMove::Jump(0, col));
         t.insert_char(ch);
         assert_eq!(t.lines(), want, "{test:?}");
@@ -101,7 +101,7 @@ fn test_insert_char() {
 #[test]
 fn test_insert_str_one_line() {
     for i in 0..="ab".len() {
-        let mut t = TextArea::from(["ab"]);
+        let mut t = TextAreaState::new("ab");
         t.move_cursor(CursorMove::Jump(0, i as u16));
         assert!(t.insert_str("x"), "{i}");
 
@@ -113,7 +113,7 @@ fn test_insert_str_one_line() {
         assert_undo_redo((0, i), &["ab"], &[want], &mut t, i);
     }
 
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     assert!(t.insert_str("x"));
     assert_eq!(t.cursor(), (0, 1));
     assert_undo_redo((0, 0), &[""], &["x"], &mut t, "");
@@ -121,7 +121,7 @@ fn test_insert_str_one_line() {
 
 #[test]
 fn test_insert_str_empty_line() {
-    let mut t = TextArea::from(["ab"]);
+    let mut t = TextAreaState::new("ab");
     assert!(!t.insert_str(""));
     assert_eq!(t.lines(), ["ab"]);
     assert_eq!(t.cursor(), (0, 0));
@@ -602,7 +602,7 @@ fn test_insert_str_multiple_lines() {
     for test in tests {
         let (before, before_pos, input, after_pos, expected) = test;
 
-        let mut t = TextArea::from(before.iter().map(|s| s.to_string()));
+        let mut t = TextAreaState::new(&before.join("\n"));
         let (row, col) = before_pos;
         t.move_cursor(CursorMove::Jump(row as _, col as _));
 
@@ -617,11 +617,11 @@ fn test_insert_str_multiple_lines() {
 #[test]
 fn test_delete_str_nothing() {
     for i in 0..="ab".len() {
-        let mut t = TextArea::from(["ab"]);
+        let mut t = TextAreaState::new("ab");
         assert!(!t.delete_str(0), "{i}");
         assert_eq!(t.cursor(), (0, 0));
     }
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     assert!(!t.delete_str(0));
     assert_eq!(t.cursor(), (0, 0));
 }
@@ -630,7 +630,7 @@ fn test_delete_str_nothing() {
 fn test_delete_str_within_line() {
     for i in 0.."abc".len() {
         for j in 1..="abc".len() - i {
-            let mut t = TextArea::from(["abc"]);
+            let mut t = TextAreaState::new("abc");
             t.move_cursor(CursorMove::Jump(0, i as _));
             assert!(t.delete_str(j), "at {i}, size={j}");
 
@@ -924,7 +924,7 @@ fn test_delete_str_multiple_lines() {
     for test in tests {
         let (before, (row, col), chars, deleted, after) = test;
 
-        let mut t = TextArea::from(before.iter().map(|s| s.to_string()));
+        let mut t = TextAreaState::new(&before.join("\n"));
         t.move_cursor(CursorMove::Jump(row as _, col as _));
 
         assert!(t.delete_str(chars), "{test:?}");
@@ -945,7 +945,7 @@ fn test_delete_str_multiple_lines() {
 fn test_copy_single_line() {
     for i in 0..="abc".len() {
         for j in i.."abc".len() {
-            let mut t = TextArea::from(["abc"]);
+            let mut t = TextAreaState::new("abc");
 
             t.move_cursor(CursorMove::Jump(0, i as u16));
             t.start_selection();
@@ -964,7 +964,7 @@ fn test_copy_single_line() {
 fn test_cut_single_line() {
     for i in 0.."abc".len() {
         for j in i + 1.."abc".len() {
-            let mut t = TextArea::from(["abc"]);
+            let mut t = TextAreaState::new("abc");
 
             t.move_cursor(CursorMove::Jump(0, i as u16));
             t.start_selection();
@@ -991,8 +991,8 @@ fn test_cut_single_line() {
 fn test_copy_cut_empty() {
     for row in 0..=2 {
         for col in 0..=2 {
-            let check = |f: fn(&mut TextArea<'_>)| {
-                let mut t = TextArea::from(["ab", "cd", "ef"]);
+            let check = |f: fn(&mut TextAreaState)| {
+                let mut t = TextAreaState::new("ab\ncd\nef");
                 t.move_cursor(CursorMove::Jump(row, col));
                 t.start_selection();
                 t.move_cursor(CursorMove::Jump(row, col));
@@ -1258,7 +1258,7 @@ fn test_copy_cut_paste_multi_lines() {
         let (init_text, (srow, scol), (erow, ecol), yanked, after_cut) = test;
 
         {
-            let mut t = TextArea::from(init_text.iter().map(|s| s.to_string()));
+            let mut t = TextAreaState::new(&init_text.join("\n"));
             t.move_cursor(CursorMove::Jump(srow as _, scol as _));
             t.start_selection();
             t.move_cursor(CursorMove::Jump(erow as _, ecol as _));
@@ -1271,7 +1271,7 @@ fn test_copy_cut_paste_multi_lines() {
         }
 
         {
-            let mut t = TextArea::from(init_text.iter().map(|s| s.to_string()));
+            let mut t = TextAreaState::new(&init_text.join("\n"));
             t.move_cursor(CursorMove::Jump(srow as _, scol as _));
             t.start_selection();
             t.move_cursor(CursorMove::Jump(erow as _, ecol as _));
@@ -1289,7 +1289,7 @@ fn test_copy_cut_paste_multi_lines() {
 
         // Reverse positions
         {
-            let mut t = TextArea::from(init_text.iter().map(|s| s.to_string()));
+            let mut t = TextAreaState::new(&init_text.join("\n"));
             t.move_cursor(CursorMove::Jump(erow as _, ecol as _));
             t.start_selection();
             t.move_cursor(CursorMove::Jump(srow as _, scol as _));
@@ -1302,7 +1302,7 @@ fn test_copy_cut_paste_multi_lines() {
         }
 
         {
-            let mut t = TextArea::from(init_text.iter().map(|s| s.to_string()));
+            let mut t = TextAreaState::new(&init_text.join("\n"));
             t.move_cursor(CursorMove::Jump(erow as _, ecol as _));
             t.start_selection();
             t.move_cursor(CursorMove::Jump(srow as _, scol as _));
@@ -1326,7 +1326,7 @@ fn test_delete_selection_on_delete_operations() {
         ($name:ident($($args:expr),*)) => {
             (
                 stringify!($name),
-                (|t| t.$name($($args),*)) as fn(&mut TextArea) -> bool,
+                (|t| t.$name($($args),*)) as fn(&mut TextAreaState) -> bool,
             )
         };
     }
@@ -1342,7 +1342,7 @@ fn test_delete_selection_on_delete_operations() {
     ];
 
     for (n, f) in tests {
-        let mut t = TextArea::from(["ab", "cd", "ef"]);
+        let mut t = TextAreaState::new("ab\ncd\nef");
         t.move_cursor(CursorMove::Jump(0, 1));
         t.start_selection();
         t.move_cursor(CursorMove::Jump(2, 1));
@@ -1362,7 +1362,7 @@ fn test_delete_selection_on_delete_edge_cases() {
         ($name:ident($($args:expr),*), $pos:expr) => {
             (
                 stringify!($name),
-                (|t| t.$name($($args),*)) as fn(&mut TextArea) -> bool,
+                (|t| t.$name($($args),*)) as fn(&mut TextAreaState) -> bool,
                 $pos,
             )
         };
@@ -1387,7 +1387,7 @@ fn test_delete_selection_on_delete_edge_cases() {
     ];
 
     for (n, f, pos) in tests {
-        let mut t = TextArea::from(["ab", "cd", "ef"]);
+        let mut t = TextAreaState::new("ab\ncd\nef");
         t.move_cursor(CursorMove::Jump(1, 1));
         t.start_selection();
         t.move_cursor(CursorMove::Jump(pos.0 as _, pos.1 as _));
@@ -1408,7 +1408,7 @@ fn test_delete_selection_before_insert() {
                 stringify!($name),
                 (|t| {
                     t.$name($($args),*);
-                }) as fn(&mut TextArea),
+                }) as fn(&mut TextAreaState),
                 &$want as &[_],
             )
         };
@@ -1422,7 +1422,7 @@ fn test_delete_selection_before_insert() {
     ];
 
     for (n, f, after) in tests {
-        let mut t = TextArea::from(["ab", "cd", "ef"]);
+        let mut t = TextAreaState::new("ab\ncd\nef");
         t.move_cursor(CursorMove::Jump(0, 1));
         t.start_selection();
         t.move_cursor(CursorMove::Jump(2, 1));
@@ -1439,14 +1439,14 @@ fn test_delete_selection_before_insert() {
 
 #[test]
 fn test_clear_empty() {
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     assert!(!t.clear(), "clear on empty textarea should return false");
     assert!(t.is_empty());
 }
 
 #[test]
 fn test_clear_with_undo_redo() {
-    let mut t = TextArea::from(["hello", "world"]);
+    let mut t = TextAreaState::new("hello\nworld");
     assert!(t.clear());
     assert!(t.is_empty());
 
@@ -1459,7 +1459,7 @@ fn test_clear_with_undo_redo() {
 
 #[test]
 fn test_undo_redo_stop_selection() {
-    fn check(t: &mut TextArea, f: fn(&mut TextArea) -> bool) {
+    fn check(t: &mut TextAreaState, f: fn(&mut TextAreaState) -> bool) {
         t.move_cursor(CursorMove::Jump(0, 0));
         t.start_selection();
         t.move_cursor(CursorMove::Jump(0, 1));
@@ -1468,7 +1468,7 @@ fn test_undo_redo_stop_selection() {
         assert!(!t.is_selecting());
     }
 
-    let mut t = TextArea::default();
+    let mut t = TextAreaState::new("");
     t.insert_char('a');
 
     check(&mut t, |t| t.undo());
@@ -1488,7 +1488,7 @@ fn test_set_yank_paste_text() {
 
     for test in tests {
         let (text, want, pos) = test;
-        let mut t = TextArea::default();
+        let mut t = TextAreaState::new("");
         t.set_yank_text(text);
         t.paste();
         assert_eq!(t.lines(), want, "{test:?}");
@@ -1508,7 +1508,7 @@ fn test_set_yank_crlf() {
     ];
     for test in tests {
         let (pasted, lines, yanked) = test;
-        let mut t = TextArea::default();
+        let mut t = TextAreaState::new("");
         t.set_yank_text(pasted);
         t.paste();
         assert_eq!(t.lines(), lines, "{test:?}");
@@ -1518,7 +1518,7 @@ fn test_set_yank_crlf() {
 
 #[test]
 fn test_select_all() {
-    let mut t = TextArea::from(["aaa", "bbb", "ccc"]);
+    let mut t = TextAreaState::new("aaa\nbbb\nccc");
     t.select_all();
     assert!(t.is_selecting());
     assert_eq!(t.cursor(), (2, 3));
@@ -1530,7 +1530,7 @@ fn test_select_all() {
 
 #[test]
 fn test_paste_while_selection() {
-    let mut t = TextArea::from(["ab", "cd"]);
+    let mut t = TextAreaState::new("ab\ncd");
     t.move_cursor(CursorMove::Jump(0, 1));
     t.start_selection();
     t.move_cursor(CursorMove::Jump(1, 1));
@@ -1540,7 +1540,7 @@ fn test_paste_while_selection() {
     assert_eq!(t.cursor(), (1, 1));
     assert!(!t.is_selecting());
 
-    let mut t = TextArea::from(["ab", "cd"]);
+    let mut t = TextAreaState::new("ab\ncd");
     t.select_all();
     t.set_yank_text("xy\nzw");
     assert!(t.paste());
@@ -1552,11 +1552,7 @@ fn test_paste_while_selection() {
 #[test]
 fn test_selection_range() {
     #[rustfmt::skip]
-    let mut t = TextArea::from([
-        "あいうえお",
-        "Hello",
-        "🐶🐱🐰🐮🐹",
-    ]);
+    let mut t = TextAreaState::new("あいうえお\nHello\n🐶🐱🐰🐮🐹");
 
     assert_eq!(t.selection_range(), None);
 
@@ -1586,13 +1582,13 @@ fn test_selection_range() {
     }
 }
 
-struct DeleteTester(&'static [&'static str], fn(&mut TextArea) -> bool);
+struct DeleteTester(&'static [&'static str], fn(&mut TextAreaState) -> bool);
 impl DeleteTester {
     fn test(&self, before: (usize, usize), after: (usize, usize, &[&str], &str)) {
         let Self(buf_before, op) = *self;
         let (row, col) = before;
 
-        let mut t = TextArea::from(buf_before.iter().map(|s| s.to_string()));
+        let mut t = TextAreaState::new(&buf_before.join("\n"));
         t.move_cursor(CursorMove::Jump(row as _, col as _));
         let modified = op(&mut t);
 
@@ -1694,7 +1690,7 @@ fn test_delete_next_word() {
 fn test_undo_after_select_all_delete_does_not_panic() {
     // Regression test for rhysd/tui-textarea#121:
     // undo() after select_all() + delete_str() must not panic with an out-of-bounds cursor.
-    let mut textarea = TextArea::from(["hello", "world"]);
+    let mut textarea = TextAreaState::new("hello\nworld");
     textarea.select_all();
     textarea.delete_str(usize::MAX);
     assert_eq!(textarea.lines(), [""]);
@@ -1705,7 +1701,7 @@ fn test_undo_after_select_all_delete_does_not_panic() {
 #[test]
 fn test_redo_cursor_clamped() {
     // redo() must also clamp the cursor rather than panic.
-    let mut textarea = TextArea::from(["hello", "world"]);
+    let mut textarea = TextAreaState::new("hello\nworld");
     textarea.select_all();
     textarea.delete_str(usize::MAX);
     textarea.undo();

@@ -189,14 +189,19 @@ impl From<(i16, i16)> for Scrolling {
 mod tests {
     use super::*;
 
-    // Separate tests for tui-rs support
     #[test]
     fn delta() {
-        use crate::TextArea;
-        use ratatui_core::widgets::Widget;
+        use crate::TextAreaState;
+        use crate::textarea::TextArea;
+        use ratatui_core::widgets::StatefulWidget;
         use ratatui_core::{buffer::Buffer, layout::Rect};
 
-        let mut textarea: TextArea = (0..20).map(|i| i.to_string()).collect();
+        let content: String = (0..20)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut state = TextAreaState::new(&content);
+        let widget = TextArea::new(content.as_str(), |_| ());
         let r = Rect {
             x: 0,
             y: 0,
@@ -204,12 +209,12 @@ mod tests {
             height: 8,
         };
         let mut b = Buffer::empty(r);
-        textarea.render(r, &mut b);
+        (&widget).render(r, &mut b, &mut state);
 
-        textarea.scroll(Scrolling::Delta { rows: 2, cols: 0 });
-        assert_eq!(textarea.cursor(), (2, 0));
+        state.scroll(Scrolling::Delta { rows: 2, cols: 0 });
+        assert_eq!(state.cursor(), (2, 0));
 
-        textarea.scroll((1, 0));
-        assert_eq!(textarea.cursor(), (3, 0));
+        state.scroll((1, 0));
+        assert_eq!(state.cursor(), (3, 0));
     }
 }

@@ -12,6 +12,7 @@ mod screen_map;
 mod scroll;
 #[cfg(feature = "search")]
 mod search;
+mod state;
 mod textarea;
 mod util;
 mod widget;
@@ -21,5 +22,6 @@ mod wrap;
 pub use cursor::{CursorMove, DataCursor, ScreenCursor};
 pub use input::{Input, Key};
 pub use scroll::Scrolling;
+pub use state::TextAreaState;
 pub use textarea::TextArea;
 pub use wrap::WrapMode;

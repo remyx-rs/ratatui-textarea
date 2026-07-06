@@ -1,4 +1,4 @@
-use crate::TextArea;
+use crate::state::TextAreaState;
 use crate::widget::Viewport;
 use crate::word::{
     find_word_inclusive_end_forward, find_word_start_backward, find_word_start_forward,
@@ -264,7 +264,7 @@ pub enum CursorMove {
 pub struct DataCursor(pub usize, pub usize);
 
 impl DataCursor {
-    pub(crate) fn to_screen_cursor(self, ta: &TextArea) -> ScreenCursor {
+    pub(crate) fn to_screen_cursor(self, ta: &TextAreaState) -> ScreenCursor {
         ta.array_to_screen(self)
     }
 }
@@ -292,7 +292,7 @@ pub struct ScreenCursor {
 }
 
 impl ScreenCursor {
-    pub(crate) fn to_array_cursor(self, ta: &TextArea) -> DataCursor {
+    pub(crate) fn to_array_cursor(self, ta: &TextAreaState) -> DataCursor {
         ta.screen_to_array(self)
     }
 }
@@ -301,7 +301,7 @@ impl CursorMove {
     pub(crate) fn next_cursor(
         &self,
         cursor: ScreenCursor,
-        ta: &TextArea,
+        ta: &TextAreaState,
         viewport: &Viewport,
     ) -> Option<ScreenCursor> {
         use CursorMove::*;
@@ -453,14 +453,19 @@ impl CursorMove {
 #[cfg(test)]
 mod tests {
 
-    // Separate tests for tui-rs support
     #[test]
     fn in_viewport() {
-        use crate::{CursorMove, TextArea};
-        use ratatui_core::widgets::Widget;
+        use crate::textarea::TextArea;
+        use crate::{CursorMove, TextAreaState};
+        use ratatui_core::widgets::StatefulWidget;
         use ratatui_core::{buffer::Buffer, layout::Rect};
 
-        let mut textarea: TextArea = (0..20).map(|i| i.to_string()).collect();
+        let content: String = (0..20)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut state = TextAreaState::new(&content);
+        let widget = TextArea::new(content.as_str(), |_| ());
         let r = Rect {
             x: 0,
             y: 0,
@@ -468,12 +473,12 @@ mod tests {
             height: 8,
         };
         let mut b = Buffer::empty(r);
-        textarea.render(r, &mut b);
+        (&widget).render(r, &mut b, &mut state);
 
-        textarea.move_cursor(CursorMove::Bottom);
-        assert_eq!(textarea.cursor(), (19, 0));
+        state.move_cursor(CursorMove::Bottom);
+        assert_eq!(state.cursor(), (19, 0));
 
-        textarea.move_cursor(CursorMove::InViewport);
-        assert_eq!(textarea.cursor(), (7, 0));
+        state.move_cursor(CursorMove::InViewport);
+        assert_eq!(state.cursor(), (7, 0));
     }
 }
